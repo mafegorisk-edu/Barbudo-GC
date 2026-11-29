@@ -15,7 +15,8 @@
     a column closes it for everybody. A closed exit can't be entered.
   - You bet how many of your own pieces will cross, then the rival bets (it sees
     your bet). The two bets may not add up to 4 (the number of exits).
-  - Red moves first (it bets second). On your turn you move one piece forward one square.
+  - Blue moves first. On your turn you move one piece forward one square, EXIT a piece that stands on the far row,
+    or (classic) use your one sidestep. In the rankswap version you may swap ranks after a shove instead.
   - Moving into an occupied square needs a HIGHER rank than the piece there. You
     shove that piece and the pieces touching it sideways (a piece shoved off the
     side is LOST and scores for nobody). After a shove you may swap ranks between
@@ -27,17 +28,27 @@
 (function (root) {
   'use strict';
 
-  const ROWS = 5;
+  const ROWS = 4;
   const COLS = 4;
   const PIECES_EACH = 3;
-  const START_TOKENS = 0; // no sidestep any more: ranks move around with RANK SWAP
+  // Two versions of the rules (same as barbshove.py):
+  //   'classic'  : one sidestep each, no rank swap
+  //   'rankswap'  : no sidestep, but after a shove you may swap ranks with another of your pieces
+  let VARIANT = 'classic';
+  let START_TOKENS = 1;
+  let SWAPS = false;
+  function setVariant(v) {
+    VARIANT = v === 'rankswap' ? 'rankswap' : 'classic';
+    START_TOKENS = VARIANT === 'classic' ? 1 : 0;
+    SWAPS = VARIANT === 'rankswap';
+  }
   const FORBIDDEN_SUM = COLS; // one exit per column; the two bids may not add up to this
 
   // Starting layout. Blue's pieces are listed as [row, column, rank]; red's are
   // blue's turned half a turn around, so both sides are in the same situation.
   const START_LAYOUT = [
-    [3, 1, 2], [3, 2, 3], // front row
-    [4, 0, 1]             // back row (on the border behind)
+    [2, 1, 2], [2, 2, 3], // front row
+    [3, 0, 1]             // back row (on the border behind)
   ];
 
   function newState(layout) {
@@ -114,7 +125,7 @@
   // withSwaps=false skips those variants (enough to ask "can this player move at all?").
   function legalMoves(st, p, withSwaps) {
     const base = baseMoves(st, p);
-    if (withSwaps === false) return base;
+    if (withSwaps === false || !SWAPS) return base;
     const out = [];
     base.forEach(function (m) {
       out.push(m);
@@ -256,7 +267,7 @@
     }
     const st0 = newState(opts.layout);
     if (opts.tokens) st0.tokens = { A: opts.tokens.A, B: opts.tokens.B };
-    const v = go(st0, opts.first || 'B', 0, 0);
+    const v = go(st0, opts.first || 'A', 0, 0);
     return { value: over ? null : v, states: memo.size };
   }
 
@@ -317,17 +328,22 @@
   // The rival bets second and sees your bet. These replies come from solving the
   // whole 5x4 game: where red can win it picks a winning reply, and where it cannot
   // it picks the reply that ties.
-  const RIVAL_REPLY = { 0: [1, 2, 3], 1: [2], 2: [1, 3], 3: [2, 3] };
+  // Best replies for red, from solving the 4x4 game exactly (blue moves first).
+  const RIVAL_REPLIES = {
+    classic:  { 0: [1, 2], 1: [1, 2], 2: [1], 3: [2] },
+    rankswap: { 0: [1], 1: [1], 2: [0, 1, 3], 3: [2] }
+  };
 
   function chooseRivalBid(a) {
     const valid = validRivalBids(a);
-    const wanted = (RIVAL_REPLY[a] || []).filter(function (b) { return valid.indexOf(b) >= 0; });
+    const wanted = ((RIVAL_REPLIES[VARIANT] || {})[a] || []).filter(function (b) { return valid.indexOf(b) >= 0; });
     const pool = wanted.length ? wanted : valid;
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
   const api = {
-    ROWS: ROWS, COLS: COLS, PIECES_EACH: PIECES_EACH, START_TOKENS: START_TOKENS, FORBIDDEN_SUM: FORBIDDEN_SUM,
+    ROWS: ROWS, COLS: COLS, PIECES_EACH: PIECES_EACH, FORBIDDEN_SUM: FORBIDDEN_SUM,
+    setVariant: setVariant, getVariant: function () { return VARIANT; }, startTokens: function () { return START_TOKENS; },
     newState: newState, other: other, rankOf: rankOf, countPieces: countPieces,
     openExits: openExits, legalMoves: legalMoves, applyMove: applyMove, next: next,
     validRivalBids: validRivalBids, chooseRivalBid: chooseRivalBid,

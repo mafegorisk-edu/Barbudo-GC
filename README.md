@@ -6,7 +6,7 @@ The same rules also exist as a GamesmanPy game (`barbshove.py`), so the game can
 
 ## The rules in one minute
 
-- 5×4 board. Each player has 3 pieces ranked 1 to 3. You are blue and move up. The rival is red and moves down.
+- 4×4 board. Each player has 3 pieces ranked 1 to 3. You are blue and move up. The rival is red and moves down.
 - **Bets come first.** You bet how many of your pieces will cross. The rival bets second and sees your bet. The two bets can't add up to 3.
 - **Your turn:** advance one piece one step.
 - **Advance** into an empty square, or into an occupied square if your rank is higher than the piece there. Then choose:
@@ -66,5 +66,5 @@ Your `main` branch does not change. To publish it, either:
 - **Keep both:** on Render click **New +**, **Static Site**, pick the same repo, set **Branch** to `barbshove`, leave **Build Command** empty, set **Publish Directory** to `.`.
 
 
-## Current rules (v4: shared exits + rank swap)
-5 rows x 4 columns, 3 pieces each, ranks 1-3. One exit per column shared by both players (the first crossing closes it). Blue bets first, red bets second (bets can't add up to 4), and red moves first. You advance one piece one step; to enter an occupied square you need a higher rank, and you shove that piece (and the ones touching it) sideways. After a shove you may swap ranks between the shover and one other piece of yours. No sidestep. Ties are ties.
+## Current rules (v5)
+4x4 board, 3 pieces each, ranks 1-3, shared exits (the first piece to EXIT a column closes it), bets can't add up to 4, blue moves first, ties are ties. A piece on the far row needs one more move, EXIT, to leave the board. One sidestep each. Same as the `classic` variant of barbshove.py (the rank swap variant only exists in the TUI).

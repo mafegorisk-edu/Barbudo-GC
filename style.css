@@ -562,3 +562,5 @@ summary:focus-visible {
 .chip.blue { background: #3D6FD8; }
 .chip.red { background: #C2412B; }
 .tray-group.lostg .chip { opacity: .55; text-decoration: line-through; }
+
+.actions.swap-prompt { padding: 16px; border-radius: 16px; background: rgba(244,177,58,.14); box-shadow: inset 0 0 0 2px var(--saffron); }

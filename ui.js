@@ -275,7 +275,8 @@
     card.appendChild(el('p', 'need ' + need.cls, need.text));
 
     card.appendChild(el('p', 'tokens',
-      onBoard + ' on the board · ' + S.lost[owner] + ' lost'));
+      onBoard + ' on the board · ' + S.lost[owner] + ' lost' +
+      (G.startTokens() ? ' · ' + S.st.tokens[owner] + ' of ' + G.startTokens() + ' sidestep left' : '')));
   }
 
   function moveLabel(m, res, p) {
@@ -308,6 +309,8 @@
 
   function renderPending() {
     const box = $('actions');
+    box.classList.add('swap-prompt');
+    setTimeout(function () { if (box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 30);
     const P = S.turn;
     const base = S.pending.base;
     const res0 = G.applyMove(S.st, P, base);
@@ -336,6 +339,7 @@
   function renderActions() {
     const box = $('actions');
     box.textContent = '';
+    box.classList.remove('swap-prompt');
     if (S.pending && S.phase === 'play') { renderPending(); return; }
     if (!(S.phase === 'play' && isHuman(S.turn) && S.sel)) return;
     const sel = S.sel;
@@ -349,14 +353,14 @@
         (ahead ? 'the ' + ahead[1] + ' in front has the same rank or higher.' : 'it is blocked.')));
     }
     box.appendChild(el('p', 'blocked-note',
-      'Tap an arrow on the board. Arrows show where the piece can go. A shove arrow (\u2190 or \u2192) pushes the piece in front sideways, and afterwards you may swap ranks. A red \u2212 means pieces would be lost; a green + means that piece leaves the board and closes that exit.'));
+      'Tap an arrow on the board. Arrows show where the piece can go. A shove arrow (\u2190 or \u2192) on an enemy piece pushes it sideways.' + (G.getVariant() === 'rankswap' ? ' Afterwards you may swap ranks with another of your pieces.' : ' Outlined arrows next to your piece are your one sidestep (' + S.st.tokens[P] + ' left).') + ' A red \u2212 means pieces would be lost; a green + means that piece leaves the board and closes that exit.'));
   }
 
   function renderStatus() {
     let text = '';
     const two = MODE === 'two';
-    if (S.phase === 'bid') text = two ? 'Blue bets first. Red will see the bet before it bets. Red moves first on the board.'
-      : 'Place your bet first. The rival will see it before it bets. The rival moves first on the board.';
+    if (S.phase === 'bid') text = two ? 'Blue bets first. Red will see the bet before it bets. Blue moves first on the board.'
+      : 'Place your bet first. The rival will see it before it bets. You move first on the board.';
     else if (S.phase === 'bid2') text = 'Red\u2019s turn to bet. Blue has bet ' + S.a + '.';
     else if (S.phase === 'play' && isHuman(S.turn)) {
       const who = two ? colorName(S.turn) + '\u2019s turn. ' : 'Your turn. ';
@@ -463,18 +467,17 @@
       if (S.a + v === G.FORBIDDEN_SUM) return;
       S.b = v;
       S.phase = 'play';
-      S.turn = 'B';
-      S.log = ['Blue bet ' + S.a + '. Red saw it and bet ' + S.b + '. Red moves first.'];
+      S.turn = 'A';
+      S.log = ['Blue bet ' + S.a + '. Red saw it and bet ' + S.b + '. Blue moves first.'];
       render();
       return;
     }
     S.a = v;
     S.b = G.chooseRivalBid(S.a);
     S.phase = 'play';
-    S.turn = 'B';
-    S.log = ['You bet ' + S.a + '. The rival saw it and bets ' + S.b + '. The rival moves first.'];
+    S.turn = 'A';
+    S.log = ['You bet ' + S.a + '. The rival saw it and bets ' + S.b + '. You move first.'];
     render();
-    scheduleRival();
   }
 
   function updateForbidden() {
@@ -510,7 +513,7 @@
     $('mode-bot').classList.toggle('on', m === 'bot');
     $('mode-two').classList.toggle('on', m === 'two');
     $('board-note').textContent = m === 'two'
-      ? 'Blue moves up. Red moves down and goes first. Pass the device back and forth. The number on each piece is its rank: only a higher rank can push a piece out of the way.'
+      ? 'Blue moves up and goes first. Red moves down. Pass the device back and forth. The number on each piece is its rank: only a higher rank can push a piece out of the way.'
       : 'You are blue and move up. The rival is red and moves down. The number on each piece is its rank: only a higher rank can push a piece out of the way.';
     newGame();
   }
@@ -530,5 +533,6 @@
   $('mode-bot').addEventListener('click', function () { setMode('bot'); });
   $('mode-two').addEventListener('click', function () { setMode('two'); });
 
+  G.setVariant('classic');
   setMode('bot');
 })();
