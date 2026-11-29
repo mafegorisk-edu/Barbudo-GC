@@ -20,6 +20,8 @@
       a: 0, b: 0,         // bids: yours and the rival's
       ca: 0, cb: 0,       // pieces that have crossed, you and the rival
       lost: { A: 0, B: 0 }, // pieces shoved off the side
+      exited: { A: [], B: [] }, // pieces that left the board (their cells, e.g. 'A3')
+      lostP: { A: [], B: [] },  // pieces shoved off the side
       turn: 'A',
       phase: 'bid',       // 'bid' -> 'play' -> 'end'
       sel: null,          // selected piece { r, c }
@@ -47,6 +49,8 @@
   function nameOf(p) { return MODE === 'two' ? colorName(p) : (p === 'A' ? 'You' : 'Rival'); }
   function theirOf(p) { return MODE === 'two' ? colorName(p) + '\u2019s' : (p === 'A' ? 'your' : 'their'); }
   function fwd(p) { return p === 'A' ? -1 : 1; }
+  // The arrow for "forward": blue moves up the board, red moves down.
+  function fwdArrow(p) { return p === 'A' ? '\u2191' : '\u2193'; }
 
   // ---- Messages ----
   function lostText(lost) {
@@ -63,7 +67,7 @@
   function crossText(p, res) {
     if (!res.crossed[p]) return '';
     const who = MODE === 'two' ? colorName(p) : (p === 'A' ? 'you' : 'the rival');
-    return ' A piece crosses the board: +1 for ' + who + '. That exit is now closed for everybody.';
+    return ' A piece leaves the board: +1 for ' + who + '. That exit is now closed for everybody.';
   }
 
   function describe(p, res) {
@@ -71,13 +75,15 @@
     const their = theirOf(p);
     const rank = G.rankOf(res.piece);
     const dirWord = res.dir < 0 ? 'left' : 'right';
-    if (res.kind === 'arrive') return name + ': ' + their + ' ' + rank + ' steps onto the far row.' + crossText(p, res);
+    if (res.kind === 'arrive') return name + ': ' + their + ' ' + rank + ' steps onto the far row. It needs one more move to exit.';
+    if (res.kind === 'exit') return name + ': ' + their + ' ' + rank + ' exits the board.' + crossText(p, res);
     if (res.kind === 'step') return name + ': ' + their + ' ' + rank + ' steps forward.';
     if (res.kind === 'slide') return name + ': ' + their + ' ' + rank + ' sidesteps ' + dirWord + '.';
     if (res.kind === 'swap') return name + ': ' + their + ' ' + rank + ' swaps places with ' + their + ' ' + G.rankOf(res.other) + '.';
     const base = name + ': ' + their + ' ' + rank + ' beats a ' + G.rankOf(res.beaten) + ' and shoves ' +
       res.chain + ' ' + plural(res.chain, 'piece', 'pieces') + ' ' + dirWord + '.';
-    return base + (res.lost.length ? lostText(res.lost) : ' Nobody is lost.') + crossText(p, res);
+    const swapTxt = res.swapped ? ' Then it trades ranks with another piece: the shover becomes a ' + G.rankOf(res.swapped.to) + ' and that piece becomes a ' + G.rankOf(res.swapped.from) + '.' : '';
+    return base + (res.lost.length ? lostText(res.lost) : ' Nobody is lost.') + swapTxt + crossText(p, res);
   }
 
   function needText(count, bid, remaining, owner) {
@@ -88,13 +94,13 @@
     const poss = two ? colorName(owner) + '\u2019s' : (isYou ? 'your' : 'their');
     if (count > bid) return { text: subj + ' ' + have + ' already gone over by ' + (count - bid) + '.', cls: 'over' };
     if (count === bid) {
-      return { text: isYou ? 'Exactly on your bid. Don\u2019t cross any more.' : subj + ' ' + (two ? 'is' : 'is') + ' exactly on ' + (two ? 'the' : 'their') + ' bid.', cls: 'exact' };
+      return { text: isYou ? 'Exactly on your bid. Don\u2019t exit any more.' : subj + ' ' + (two ? 'is' : 'is') + ' exactly on ' + (two ? 'the' : 'their') + ' bid.', cls: 'exact' };
     }
     const need = bid - count;
     if (remaining < need) {
       return { text: subj + ' ' + (isYou ? 'can' : 'can') + ' no longer reach ' + poss + ' bid: only ' + remaining + ' ' + plural(remaining, 'exit or piece is', 'exits or pieces are') + ' left.', cls: 'over' };
     }
-    return { text: subj + ' ' + (isYou ? 'need' : 'needs') + ' ' + need + ' more to cross.', cls: '' };
+    return { text: subj + ' ' + (isYou ? 'need' : 'needs') + ' ' + need + ' more to leave the board.', cls: '' };
   }
 
   // ---- Drawing ----
@@ -103,7 +109,7 @@
     board.textContent = '';
     const myTurn = S.phase === 'play' && isHuman(S.turn);
     const mover = S.turn;
-    const mine = myTurn ? G.legalMoves(S.st, mover) : [];
+    const mine = myTurn ? G.legalMoves(S.st, mover, false) : [];
     const cellEls = [];
 
     for (let r = 0; r < G.ROWS; r++) {
@@ -153,12 +159,34 @@
     $('exits-count').textContent = open + ' of ' + G.COLS + ' exits open. Each column has one exit, shared by both players.';
   }
 
+  // Two trays beside the board: pieces that left the board, and pieces shoved off the side.
+  function renderTrays() {
+    const box = $('trays');
+    box.textContent = '';
+    ['A', 'B'].forEach(function (owner) {
+      const row = el('div', 'tray-row');
+      const name = MODE === 'two' ? colorName(owner) : (owner === 'A' ? 'You' : 'Rival');
+      row.appendChild(el('span', 'tray-name ' + (owner === 'A' ? 'blue' : 'red'), name));
+      function group(title, list, cls) {
+        const g = el('span', 'tray-group ' + cls);
+        g.appendChild(el('span', 'tray-title', title));
+        if (!list.length) g.appendChild(el('span', 'tray-empty', 'none'));
+        list.forEach(function (cell) { g.appendChild(el('span', 'chip ' + (owner === 'A' ? 'blue' : 'red'), cell[1])); });
+        return g;
+      }
+      row.appendChild(group('Left the board', S.exited[owner], 'out'));
+      row.appendChild(group('Lost', S.lostP[owner], 'lostg'));
+      box.appendChild(row);
+    });
+  }
+
   // Arrows drawn on the board, on the square each move leads to.
   function renderArrows(cellEls) {
-    if (!(S.phase === 'play' && isHuman(S.turn) && S.sel)) return;
+    if (!(S.phase === 'play' && isHuman(S.turn) && S.sel) || S.pending) return;
     const sel = S.sel;
     const P = S.turn, F = fwd(P);
-    const moves = G.legalMoves(S.st, P).filter(function (m) { return m.r === sel.r && m.c === sel.c; });
+    const all = G.legalMoves(S.st, P).filter(function (m) { return m.r === sel.r && m.c === sel.c; });
+    const moves = all.filter(function (m) { return !m.swap; });
     moves.forEach(function (m) {
       const res = G.applyMove(S.st, P, m);
       let target, cls = 'arrow', glyph;
@@ -166,16 +194,21 @@
         target = [m.r, m.c + m.dir];
         cls += ' side' + (res.kind === 'swap' ? ' swap' : '');
         glyph = res.kind === 'swap' ? '\u21c4' : (m.dir < 0 ? '\u2190' : '\u2192');
+      } else if (m.type === 'exit') {
+        target = [m.r, m.c];
+        cls += ' go exit';
+        glyph = P === 'A' ? '\u21a5' : '\u21a7';
       } else if (res.kind === 'arrive' || res.kind === 'step') {
         target = [m.r + F, m.c];
         cls += ' go';
-        glyph = '\u2191';
+        glyph = fwdArrow(P);
       } else {
         target = [m.r + F, m.c];
         cls += ' go shove ' + (m.shove < 0 ? 'left' : 'right');
         glyph = m.shove < 0 ? '\u2190' : '\u2192';
       }
-      const label = moveLabel(m, res, P);
+      const swapOpts = all.filter(function (x) { return x.swap && x.shove === m.shove && x.type === 'fwd'; });
+      const label = moveLabel(m, res, P) + (swapOpts.length ? ' \u2014 then you may swap ranks' : '');
       const btn = el('button', cls, glyph);
       btn.type = 'button';
       btn.setAttribute('aria-label', label);
@@ -190,7 +223,9 @@
         badge.setAttribute('aria-hidden', 'true');
         btn.appendChild(badge);
       }
-      btn.addEventListener('click', function () { play(P, m); });
+      btn.addEventListener('click', function () {
+        if (swapOpts.length) { S.pending = { base: m, opts: swapOpts }; render(); } else play(P, m);
+      });
       btn.addEventListener('mouseenter', function () { showHint(label); });
       btn.addEventListener('focus', function () { showHint(label); });
       btn.addEventListener('mouseleave', renderActions);
@@ -219,7 +254,7 @@
 
     const main = el('div', 'score-main');
     main.appendChild(el('span', 'score-bid', String(bid)));
-    main.appendChild(el('span', 'score-label', 'bid · ' + count + ' crossed'));
+    main.appendChild(el('span', 'score-label', 'bid · ' + count + ' left the board'));
     card.appendChild(main);
 
     const pips = el('div', 'pips');
@@ -240,8 +275,7 @@
     card.appendChild(el('p', 'need ' + need.cls, need.text));
 
     card.appendChild(el('p', 'tokens',
-      onBoard + ' on the board · ' + S.lost[owner] + ' lost · ' +
-      S.st.tokens[owner] + ' of ' + G.START_TOKENS + ' sidestep left'));
+      onBoard + ' on the board · ' + S.lost[owner] + ' lost'));
   }
 
   function moveLabel(m, res, p) {
@@ -253,10 +287,11 @@
       if (res.kind === 'swap') return arrow + ' Swap places with ' + own + ' ' + G.rankOf(res.other) + ' (uses the sidestep)';
       return arrow + ' Sidestep into the empty square (uses the sidestep)';
     }
-    if (res.kind === 'arrive') return '\u2191 Step forward and cross the board (+1 for ' + gain + ', closes this exit for both)';
-    if (res.kind === 'step') return '\u2191 Step forward';
+    if (m.type === 'exit') return fwdArrow(p) + ' Exit the board (+1 for ' + gain + ', closes this exit for both)';
+    if (res.kind === 'arrive') return fwdArrow(p) + ' Step onto the far row (you still need one more move to exit)';
+    if (res.kind === 'step') return fwdArrow(p) + ' Step forward';
     const arrow = m.shove < 0 ? '\u2190' : '\u2192';
-    let label = '\u2191 Beat the ' + G.rankOf(res.beaten) + ' and shove ' + arrow + ' ';
+    let label = fwdArrow(p) + ' Beat the ' + G.rankOf(res.beaten) + ' and shove ' + arrow + ' ';
     if (!res.lost.length) label += '(nobody lost)';
     else {
       const mineLost = res.lost.filter(function (o) { return o === p; }).length;
@@ -269,14 +304,44 @@
     return label + (res.crossed[p] ? ' (+' + res.crossed[p] + ' for ' + gain + ', closes that exit)' : '');
   }
 
+  function squareName(r, c) { return 'abcdefgh'.charAt(c) + (G.ROWS - r); }
+
+  function renderPending() {
+    const box = $('actions');
+    const P = S.turn;
+    const base = S.pending.base;
+    const res0 = G.applyMove(S.st, P, base);
+    const ahead = base.r + fwd(P);
+    box.appendChild(el('p', 'blocked-note', 'Rank swap: your shover is now a ' + G.rankOf(res0.state.board[ahead][base.c]) +
+      '. You may trade ranks with ONE other piece of yours. Pick one, or keep your ranks.'));
+    const keep = el('button', 'btn', 'No swap');
+    keep.type = 'button';
+    keep.addEventListener('click', function () { const m = S.pending.base; S.pending = null; play(P, m); });
+    box.appendChild(keep);
+    S.pending.opts.forEach(function (o) {
+      const v = res0.state.board[o.swap.r][o.swap.c];
+      const b = el('button', 'btn', 'Swap with your ' + G.rankOf(v) + ' (' + squareName(o.swap.r, o.swap.c) + ')');
+      b.type = 'button';
+      b.addEventListener('click', function () { S.pending = null; play(P, o); });
+      b.addEventListener('mouseenter', function () { const cell = $('board').children[o.swap.r * G.COLS + o.swap.c]; if (cell && cell.firstChild) cell.firstChild.classList.add('swap-target'); });
+      b.addEventListener('mouseleave', function () { const cell = $('board').children[o.swap.r * G.COLS + o.swap.c]; if (cell && cell.firstChild) cell.firstChild.classList.remove('swap-target'); });
+      box.appendChild(b);
+    });
+    const back = el('button', 'btn', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', function () { S.pending = null; render(); });
+    box.appendChild(back);
+  }
+
   function renderActions() {
     const box = $('actions');
     box.textContent = '';
+    if (S.pending && S.phase === 'play') { renderPending(); return; }
     if (!(S.phase === 'play' && isHuman(S.turn) && S.sel)) return;
     const sel = S.sel;
     const P = S.turn;
-    const mine = G.legalMoves(S.st, P).filter(function (m) { return m.r === sel.r && m.c === sel.c; });
-    const hasFwd = mine.some(function (m) { return m.type === 'fwd'; });
+    const mine = G.legalMoves(S.st, P, false).filter(function (m) { return m.r === sel.r && m.c === sel.c; });
+    const hasFwd = mine.some(function (m) { return m.type === 'fwd' || m.type === 'exit'; });
     if (!hasFwd) {
       const ahead = S.st.board[sel.r + fwd(P)] && S.st.board[sel.r + fwd(P)][sel.c];
       box.appendChild(el('p', 'blocked-note',
@@ -284,15 +349,14 @@
         (ahead ? 'the ' + ahead[1] + ' in front has the same rank or higher.' : 'it is blocked.')));
     }
     box.appendChild(el('p', 'blocked-note',
-      'Tap an arrow on the board. Gold arrows move forward; outlined arrows are the sidestep (' +
-      S.st.tokens[P] + ' left). A red \u2212 means pieces would be lost; a green + means that piece crosses and closes that exit.'));
+      'Tap an arrow on the board. Arrows show where the piece can go. A shove arrow (\u2190 or \u2192) pushes the piece in front sideways, and afterwards you may swap ranks. A red \u2212 means pieces would be lost; a green + means that piece leaves the board and closes that exit.'));
   }
 
   function renderStatus() {
     let text = '';
     const two = MODE === 'two';
-    if (S.phase === 'bid') text = two ? 'Blue bets first. Red will see the bet before it bets. Blue moves first on the board.'
-      : 'Place your bet first. The rival will see it before it bets. You move first on the board.';
+    if (S.phase === 'bid') text = two ? 'Blue bets first. Red will see the bet before it bets. Red moves first on the board.'
+      : 'Place your bet first. The rival will see it before it bets. The rival moves first on the board.';
     else if (S.phase === 'bid2') text = 'Red\u2019s turn to bet. Blue has bet ' + S.a + '.';
     else if (S.phase === 'play' && isHuman(S.turn)) {
       const who = two ? colorName(S.turn) + '\u2019s turn. ' : 'Your turn. ';
@@ -334,6 +398,7 @@
   function render() {
     $('bid-box').hidden = S.phase !== 'bid' && S.phase !== 'bid2';
     renderExits();
+    renderTrays();
     renderBoard();
     renderScoreCard('you', MODE === 'two' ? 'Blue' : 'You (blue)', 'blue', S.a, S.ca, 'A');
     renderScoreCard('rival', MODE === 'two' ? 'Red' : 'Rival (red)', 'red', S.b, S.cb, 'B');
@@ -346,6 +411,7 @@
   // ---- Actions ----
   function selectPiece(r, c) {
     if (S.phase !== 'play' || !isHuman(S.turn)) return;
+    S.pending = null;
     S.sel = (S.sel && S.sel.r === r && S.sel.c === c) ? null : { r: r, c: c };
     render();
   }
@@ -356,8 +422,11 @@
     S.ca += res.crossed.A;
     S.cb += res.crossed.B;
     res.lost.forEach(function (owner) { S.lost[owner]++; });
+    if (res.kind === 'exit') S.exited[p].push(res.piece);
+    (res.lostCells || []).forEach(function (cell) { S.lostP[cell[0]].push(cell); });
     S.log.unshift(describe(p, res));
     S.sel = null;
+    S.pending = null;
 
     const nx = G.next(S.st, p);
     if (nx.done) {
@@ -394,17 +463,18 @@
       if (S.a + v === G.FORBIDDEN_SUM) return;
       S.b = v;
       S.phase = 'play';
-      S.turn = 'A';
-      S.log = ['Blue bet ' + S.a + '. Red saw it and bet ' + S.b + '.'];
+      S.turn = 'B';
+      S.log = ['Blue bet ' + S.a + '. Red saw it and bet ' + S.b + '. Red moves first.'];
       render();
       return;
     }
     S.a = v;
     S.b = G.chooseRivalBid(S.a);
     S.phase = 'play';
-    S.turn = 'A';
-    S.log = ['You bet ' + S.a + '. The rival saw it and bets ' + S.b + '.'];
+    S.turn = 'B';
+    S.log = ['You bet ' + S.a + '. The rival saw it and bets ' + S.b + '. The rival moves first.'];
     render();
+    scheduleRival();
   }
 
   function updateForbidden() {
@@ -440,7 +510,7 @@
     $('mode-bot').classList.toggle('on', m === 'bot');
     $('mode-two').classList.toggle('on', m === 'two');
     $('board-note').textContent = m === 'two'
-      ? 'Blue moves up and goes first. Red moves down. Pass the device back and forth. The number on each piece is its rank: only a higher rank can push a piece out of the way.'
+      ? 'Blue moves up. Red moves down and goes first. Pass the device back and forth. The number on each piece is its rank: only a higher rank can push a piece out of the way.'
       : 'You are blue and move up. The rival is red and moves down. The number on each piece is its rank: only a higher rank can push a piece out of the way.';
     newGame();
   }

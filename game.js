@@ -15,10 +15,11 @@
     a column closes it for everybody. A closed exit can't be entered.
   - You bet how many of your own pieces will cross, then the rival bets (it sees
     your bet). The two bets may not add up to 4 (the number of exits).
-  - On your turn you move one piece forward one square, or spend your sidestep.
+  - Red moves first (it bets second). On your turn you move one piece forward one square.
   - Moving into an occupied square needs a HIGHER rank than the piece there. You
     shove that piece and the pieces touching it sideways (a piece shoved off the
-    side is LOST and scores for nobody).
+    side is LOST and scores for nobody). After a shove you may swap ranks between
+    the shover and ONE other piece of yours.
   - Whoever ends closest to their own bet wins. Same distance: tie.
   - If a player cannot move they pass. If nobody can move, the pieces left on
     the board are stuck and score for nobody.
@@ -29,7 +30,7 @@
   const ROWS = 5;
   const COLS = 4;
   const PIECES_EACH = 3;
-  const START_TOKENS = 1;
+  const START_TOKENS = 0; // no sidestep any more: ranks move around with RANK SWAP
   const FORBIDDEN_SUM = COLS; // one exit per column; the two bids may not add up to this
 
   // Starting layout. Blue's pieces are listed as [row, column, rank]; red's are
@@ -72,7 +73,8 @@
   // Moves:
   //  { type:'fwd',  r, c, shove }   shove 0 = free square; -1 / +1 = shove that way
   //  { type:'side', r, c, dir }     dir -1 or +1, costs one token
-  function legalMoves(st, p) {
+  //  { type:'exit', r, c }          a piece on its far row leaves the board: +1, closes the exit
+  function baseMoves(st, p) {
     const board = st.board;
     const moves = [];
     const f = forward(p);
@@ -80,9 +82,13 @@
       for (let c = 0; c < COLS; c++) {
         const cell = board[r][c];
         if (!cell || cell[0] !== p) continue;
+        if (r === farRow(p)) {
+          // On the far row: leave the board through this column's exit (if it is still open)
+          if (!st.closed[c]) moves.push({ type: 'exit', r: r, c: c });
+        }
         const ahead = r + f;
         const exitClosed = ahead === farRow(p) && st.closed[c];
-        if (!exitClosed) {
+        if (r !== farRow(p) && !exitClosed) {
           if (!board[ahead][c]) {
             moves.push({ type: 'fwd', r: r, c: c, shove: 0 });
           } else if (rankOf(cell) > rankOf(board[ahead][c])) {
@@ -103,26 +109,35 @@
     return moves;
   }
 
+  // All legal moves. After a shove the shover may also swap ranks with one other piece of
+  // its owner: that is the same move with swap: {r, c} (the square AFTER the shove).
+  // withSwaps=false skips those variants (enough to ask "can this player move at all?").
+  function legalMoves(st, p, withSwaps) {
+    const base = baseMoves(st, p);
+    if (withSwaps === false) return base;
+    const out = [];
+    base.forEach(function (m) {
+      out.push(m);
+      if (m.type !== 'fwd' || !(m.shove === -1 || m.shove === 1)) return;
+      const res = applyMove(st, p, m);
+      const ahead = m.r + forward(p);
+      const me = res.state.board[ahead][m.c];
+      if (!me || me[0] !== p) return;
+      for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+        const v = res.state.board[r][c];
+        if (v && v[0] === p && !(r === ahead && c === m.c) && v !== me) {
+          out.push({ type: 'fwd', r: m.r, c: m.c, shove: m.shove, swap: { r: r, c: c } });
+        }
+      }
+    });
+    return out;
+  }
+
   // Returns { state, crossed, lost, kind, chain, dir, piece, other, beaten }
-  //   kind:    'step' | 'arrive' | 'shove' | 'slide' | 'swap'   (arrive = crossed, closes that exit)
+  //   kind:    'step' | 'arrive' | 'exit' | 'shove' | 'slide' | 'swap'   (arrive = stepped onto the far row; exit = left the board, closes that exit)
   //   crossed: { A, B } pieces that crossed this move (each is +1 for its owner)
   //   lost:    owners of pieces shoved off the side (score for nobody)
   function farRow(owner) { return owner === 'A' ? 0 : ROWS - 1; }
-
-  // If the piece on this square stands on its owner's far row, it crosses now.
-  function settle(ns, r, c, crossed) {
-    const board = ns.board;
-    const cell = board[r][c];
-    if (!cell) return false;
-    const owner = cell[0];
-    if (r === farRow(owner)) {
-      board[r][c] = null;
-      crossed[owner] += 1;
-      ns.closed[c] = true;
-      return true;
-    }
-    return false;
-  }
 
   function applyMove(st, p, move) {
     const ns = cloneState(st);
@@ -130,6 +145,13 @@
     const r = move.r, c = move.c;
     const piece = nb[r][c];
     const crossed = { A: 0, B: 0 };
+
+    if (move.type === 'exit') {
+      nb[r][c] = null;
+      crossed[p] += 1;
+      ns.closed[c] = true;
+      return { state: ns, crossed: crossed, lost: [], lostCells: [], kind: 'exit', chain: 0, dir: 0, piece: piece };
+    }
 
     if (move.type === 'side') {
       const nc = c + move.dir;
@@ -146,8 +168,7 @@
 
     if (!nb[ahead][c]) {
       nb[ahead][c] = piece;
-      const crossedNow = settle(ns, ahead, c, crossed);
-      return { state: ns, crossed: crossed, lost: [], kind: crossedNow ? 'arrive' : 'step', chain: 0, dir: 0, piece: piece };
+      return { state: ns, crossed: crossed, lost: [], lostCells: [], kind: ahead === farRow(p) ? 'arrive' : 'step', chain: 0, dir: 0, piece: piece };
     }
 
     const line = [];
@@ -158,14 +179,21 @@
     }
     line.forEach(function (q) { nb[ahead][q.x] = null; });
     const lost = [];
+    const lostCells = [];
     line.forEach(function (q) {
       const nx = q.x + s;
-      if (nx < 0 || nx >= COLS) lost.push(q.cell[0]);
+      if (nx < 0 || nx >= COLS) { lost.push(q.cell[0]); lostCells.push(q.cell); }
       else nb[ahead][nx] = q.cell;
     });
     nb[ahead][c] = piece;
-    settle(ns, ahead, c, crossed);
-    return { state: ns, crossed: crossed, lost: lost, kind: 'shove', chain: line.length, dir: s, piece: piece, beaten: line[0].cell };
+    let swapped = null;
+    if (move.swap) {
+      const o = nb[move.swap.r][move.swap.c];
+      swapped = { from: piece, to: o };
+      nb[move.swap.r][move.swap.c] = piece;
+      nb[ahead][c] = o;
+    }
+    return { state: ns, crossed: crossed, lost: lost, lostCells: lostCells, kind: 'shove', chain: line.length, dir: s, piece: piece, beaten: line[0].cell, swapped: swapped, swapTo: move.swap || null };
   }
 
   // Who moves after `p` has just moved?
@@ -174,8 +202,8 @@
   function next(st, p) {
     if (countPieces(st.board) === 0) return { done: true, stuck: 0 };
     const o = other(p);
-    if (legalMoves(st, o).length) return { turn: o };
-    if (legalMoves(st, p).length) return { turn: p };
+    if (legalMoves(st, o, false).length) return { turn: o };
+    if (legalMoves(st, p, false).length) return { turn: p };
     return { done: true, stuck: countPieces(st.board) };
   }
 
@@ -228,7 +256,7 @@
     }
     const st0 = newState(opts.layout);
     if (opts.tokens) st0.tokens = { A: opts.tokens.A, B: opts.tokens.B };
-    const v = go(st0, opts.first || 'A', 0, 0);
+    const v = go(st0, opts.first || 'B', 0, 0);
     return { value: over ? null : v, states: memo.size };
   }
 
@@ -289,7 +317,7 @@
   // The rival bets second and sees your bet. These replies come from solving the
   // whole 5x4 game: where red can win it picks a winning reply, and where it cannot
   // it picks the reply that ties.
-  const RIVAL_REPLY = { 0: [1, 2, 3], 1: [2], 2: [1], 3: [2] };
+  const RIVAL_REPLY = { 0: [1, 2, 3], 1: [2], 2: [1, 3], 3: [2, 3] };
 
   function chooseRivalBid(a) {
     const valid = validRivalBids(a);

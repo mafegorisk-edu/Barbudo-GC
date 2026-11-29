@@ -31,6 +31,7 @@
       <div id="board" class="board" role="group" aria-label="5 rows by 4 columns board"></div>
       <div id="exits-bottom" class="exits" aria-hidden="true"></div>
       <p id="exits-count" class="board-note"></p>
+      <div id="trays" class="trays" aria-label="Pieces that left the board or were lost"></div>
       <p id="board-note" class="board-note">You are blue and move up. The rival is red and moves down. The number on each piece is its rank: only a higher rank can push a piece out of the way.</p>
       <div id="actions" class="actions" aria-label="Possible moves"></div>
     </section>
@@ -62,12 +63,13 @@
       <div class="rules-body">
         <p>Each player has 3 pieces, ranked 1 to 3 (the number you see on each one), on a 5×4 board. Two of your pieces start in your front row; the third starts behind them on your back border.</p>
         <p><b>Shared exits.</b> Each column has <b>one</b> exit, shared by both players: the far row of that column. The first piece to cross there closes the exit for everybody. A closed exit can't be entered. So at most 4 pieces can cross in the whole game. You are fighting over them, just like the tricks in Barbudo.</p>
-        <p><b>Bets.</b> Before the first move you bet how many of your own pieces will <b>cross the board</b>. The rival bets second, and it sees your bet. The two bets can't add up to 4 (the number of exits). Whoever ends closest to their own bet wins. Going over is as bad as falling short. Same distance: tie.</p>
+        <p><b>Bets.</b> Before the first move you bet how many of your own pieces will <b>leave the board</b>. The rival bets second, and it sees your bet. The two bets can't add up to 4 (the number of exits). Whoever ends closest to their own bet wins. Going over is as bad as falling short. Same distance: tie.</p>
         <p><b>Two players.</b> Pick “2 players” at the top to play against a friend on the same screen: blue bets and moves first, then red bets (seeing blue’s bet), and you take turns tapping pieces.</p>
+        <p><b>Who goes first.</b> The player who bets second (red) moves first, to make up for seeing the other bet.</p>
         <p><b>Your turn.</b> You do <b>one</b> of these two things:</p>
         <p><b>Advance</b> one piece one step. If the square ahead is empty, you move into it. If it is occupied, you can only enter it if your rank is <b>higher</b> than the piece there. Then you <b>shove ← or →</b>: that piece, and every piece touching it in that direction, slides one square sideways. A piece shoved off the side is <b>lost</b> and counts for nobody. With an equal or lower rank, your piece is blocked.</p>
-        <p><b>Crossing.</b> A piece that steps onto the far row crosses at once: +1 for its owner, and that exit closes. Pieces can't wait on the far row.</p>
-        <p><b>Sidestep</b> (you get just 1 in the whole game): move one of your pieces one square left or right, into an empty square or swapping places with another of your own pieces.</p>
+        <p><b>Rank swap.</b> After a shove you may <b>trade ranks</b> between the piece that just shoved and ONE other piece of yours. That is how a stuck piece gets strong: shove with your high piece, then pass its rank to the piece you need to move.</p>
+        <p><b>Leaving the board.</b> Stepping onto the far row is not enough. A piece standing on the far row needs <b>one more move</b>, EXIT, to leave the board: +1 for its owner, and that column’s exit closes for both players. You can’t step onto the far row in a column whose exit is closed, and a piece stuck on a closed exit counts for nobody.</p>
         <p>Pieces never move backward, so the game always ends. If a player has no legal move they pass. If nobody can move, the pieces left on the board are stuck and count for nobody.</p>
         <p><b>Strategy.</b> Grab an exit before the rival does, or shove their pieces out of the columns they need so they fall short. Or close an exit on purpose so the rival can't reach their bet. Remember: you can't be forced to cross, but the rival can leave you no safe moves.</p>
       </div>

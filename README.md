@@ -8,12 +8,11 @@ The same rules also exist as a GamesmanPy game (`barbshove.py`), so the game can
 
 - 5×4 board. Each player has 3 pieces ranked 1 to 3. You are blue and move up. The rival is red and moves down.
 - **Bets come first.** You bet how many of your pieces will cross. The rival bets second and sees your bet. The two bets can't add up to 3.
-- **Your turn:** advance one piece one step, or spend one of your 2 sidesteps.
+- **Your turn:** advance one piece one step.
 - **Advance** into an empty square, or into an occupied square if your rank is higher than the piece there. Then choose:
   - **Shove ← or →:** that piece and the pieces touching it slide sideways. A piece shoved off the side is lost and counts for nobody. (Makes the rival fall short.)
   - **Swap through ⇅:** you take its square and it goes back to yours. (Pushes the rival's pieces toward their goal so they overshoot.)
 - **Crossing:** a piece that lands on the far row crosses at once, +1 for its owner. That includes a rival piece you swap onto its own far row.
-- **Sidestep:** move a piece one square left or right, into an empty square or swapping with one of your own pieces.
 - Closest to your own bet wins. Same distance: the first bidder (you) wins.
 - No legal move: you pass. Nobody can move: the pieces left on the board count for nobody.
 
@@ -67,5 +66,5 @@ Your `main` branch does not change. To publish it, either:
 - **Keep both:** on Render click **New +**, **Static Site**, pick the same repo, set **Branch** to `barbshove`, leave **Build Command** empty, set **Publish Directory** to `.`.
 
 
-## Current rules (v3: shared exits)
-5 rows x 4 columns, 3 pieces each, one exit per column shared by both players (first crossing closes it), bets can't add up to 4, 1 sidestep each, no swap-through, ties are ties. The rival searches 10 moves ahead and answers your bet with the best reply found by solving the board exactly.
+## Current rules (v4: shared exits + rank swap)
+5 rows x 4 columns, 3 pieces each, ranks 1-3. One exit per column shared by both players (the first crossing closes it). Blue bets first, red bets second (bets can't add up to 4), and red moves first. You advance one piece one step; to enter an occupied square you need a higher rank, and you shove that piece (and the ones touching it) sideways. After a shove you may swap ranks between the shover and one other piece of yours. No sidestep. Ties are ties.
